@@ -1,0 +1,155 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ── Enums ──────────────────────────────────────────────
+
+enum Role {
+  TRABALHADOR
+  MEDICO
+  GESTOR
+}
+
+enum StatusUsuario {
+  PENDENTE
+  ATIVO
+}
+
+// ── Models ─────────────────────────────────────────────
+
+model Setor {
+  id       Int       @id @default(autoincrement())
+  nome     String
+
+  usuarios Usuario[]
+
+  @@map("setor")
+}
+
+model Usuario {
+  id                 Int           @id @default(autoincrement())
+  nome               String
+  email              String        @unique
+  senha_hash         String
+  role               Role
+  setor_id           Int? // só TRABALHADOR tem setor (a API garante)
+  status             StatusUsuario @default(PENDENTE)
+  aceite_politica_em DateTime?
+
+  setor                   Setor?                @relation(fields: [setor_id], references: [id], onDelete: SetNull)
+  regras_parametrizacao   RegraParametrizacao[]
+  sessoes_monitoramento   SessaoMonitoramento[]
+  laudos_como_trabalhador LaudoAet[]            @relation("LaudoTrabalhador")
+  laudos_como_medico      LaudoAet[]            @relation("LaudoMedico")
+  vinculos_como_medico      MedicoPaciente[]      @relation("VinculoMedico")
+  vinculos_como_trabalhador MedicoPaciente[]      @relation("VinculoTrabalhador")
+
+  @@map("usuario")
+}
+
+model RegraParametrizacao {
+  id                    Int      @id @default(autoincrement())
+  medico_id             Int
+  angulo_minimo         Float
+  angulo_maximo         Float    @default(30.0)
+  tempo_minimo_segundos Int
+  ativo                 Boolean  @default(true)
+  criado_em             DateTime @default(now())
+  substitui_id          Int?     @unique
+
+  medico                Usuario               @relation(fields: [medico_id], references: [id], onDelete: Restrict)
+  substitui             RegraParametrizacao?   @relation("VersaoRegra", fields: [substitui_id], references: [id], onDelete: Restrict)
+  versoes_substituidas  RegraParametrizacao[]  @relation("VersaoRegra")
+  eventos_feedback      EventoFeedback[]
+  sessoes               SessaoMonitoramento[]
+
+  @@map("regra_parametrizacao")
+}
+
+model SessaoMonitoramento {
+  id               Int       @id @default(autoincrement())
+  trabalhador_id   Int
+  versao_regra_id  Int
+  iniciada_em      DateTime  @default(now())
+  finalizada_em    DateTime?
+
+  trabalhador      Usuario             @relation(fields: [trabalhador_id], references: [id], onDelete: Restrict)
+  versao_regra     RegraParametrizacao @relation(fields: [versao_regra_id], references: [id], onDelete: Restrict)
+  leituras         Leitura[]
+  eventos_feedback EventoFeedback[]
+  lotes_recebidos  LoteRecebido[]
+
+  @@map("sessao_monitoramento")
+}
+
+model Leitura {
+  id        Int      @id @default(autoincrement())
+  sessao_id Int
+  angulo    Float
+  timestamp DateTime @default(now())
+
+  sessao           SessaoMonitoramento @relation(fields: [sessao_id], references: [id], onDelete: Cascade)
+  eventos_feedback EventoFeedback[]
+
+  @@map("leitura")
+}
+
+model EventoFeedback {
+  id           Int      @id @default(autoincrement())
+  sessao_id    Int
+  leitura_id   Int?
+  regra_id     Int
+  disparado_em DateTime @default(now())
+
+  sessao  SessaoMonitoramento @relation(fields: [sessao_id], references: [id], onDelete: Cascade)
+  leitura Leitura?            @relation(fields: [leitura_id], references: [id], onDelete: Restrict)
+  regra   RegraParametrizacao @relation(fields: [regra_id], references: [id], onDelete: Restrict)
+
+  @@map("evento_feedback")
+}
+
+model LoteRecebido {
+  id          Int      @id @default(autoincrement())
+  sessao_id   Int
+  sequencia   Int
+  recebido_em DateTime @default(now())
+
+  sessao SessaoMonitoramento @relation(fields: [sessao_id], references: [id], onDelete: Cascade)
+
+  @@unique([sessao_id, sequencia])
+  @@map("lote_recebido")
+}
+
+model LaudoAet {
+  id             Int       @id @default(autoincrement())
+  trabalhador_id Int
+  medico_id      Int
+  conteudo       String    @db.Text
+  assinado       Boolean   @default(false)
+  assinado_em    DateTime?
+  criado_em      DateTime  @default(now())
+
+  trabalhador Usuario @relation("LaudoTrabalhador", fields: [trabalhador_id], references: [id], onDelete: Restrict)
+  medico      Usuario @relation("LaudoMedico", fields: [medico_id], references: [id], onDelete: Restrict)
+
+  @@map("laudo_aet")
+}
+
+model MedicoPaciente {
+  id             Int       @id @default(autoincrement())
+  medico_id      Int
+  trabalhador_id Int
+  vinculado_em   DateTime  @default(now())
+  encerrado_em   DateTime? // nulo = vínculo ativo
+
+  medico      Usuario @relation("VinculoMedico", fields: [medico_id], references: [id], onDelete: Restrict)
+  trabalhador Usuario @relation("VinculoTrabalhador", fields: [trabalhador_id], references: [id], onDelete: Restrict)
+
+  @@map("medico_paciente")
+}
