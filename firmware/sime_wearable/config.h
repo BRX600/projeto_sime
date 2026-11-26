@@ -23,6 +23,8 @@ constexpr uint32_t DURACAO_CALIBRACAO_MS = 1000; // parado na postura de referê
 constexpr uint32_t DEBOUNCE_MS = 50;
 
 // ── Regra única (contada no firmware) ──────────────────
+// Mesmos valores da regra criada por api/prisma/seed.js (a regra não é editável no sistema).
+// Se mudar aqui, mude lá também, e vice-versa.
 constexpr float ANGULO_MINIMO = 0.0f;
 constexpr float ANGULO_MAXIMO = 20.0f;
 constexpr uint32_t TEMPO_FORA_MS = 30000;        // 30 s seguidos fora da faixa

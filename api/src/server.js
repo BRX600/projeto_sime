@@ -1,5 +1,6 @@
 import 'dotenv/config'
 import express from 'express'
+import cors from 'cors'
 import prisma from './lib/prisma.js'
 import regrasRouter from './routes/regras.js'
 import sessoesRouter from './routes/sessoes.js'
@@ -14,6 +15,14 @@ import { exigirRole } from './middleware/exigirRole.js'
 
 const app = express()
 const PORT = process.env.PORT || 3000
+
+// CORS_ORIGIN: domínios que podem chamar a API pelo navegador, separados por vírgula
+// (ex.: https://sime.vercel.app). Vazio = nenhum; o app mobile e o proxy do Vite não precisam.
+const origensPermitidas = (process.env.CORS_ORIGIN ?? '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/$/, ''))
+  .filter(Boolean)
+app.use(cors({ origin: origensPermitidas }))
 
 app.use(express.json())
 
@@ -40,10 +49,8 @@ app.get('/health', async (_req, res) => {
 
 app.use('/auth', authRouter) // público: POST /auth/login, POST /auth/primeiro-acesso, GET /auth/politica
 
-app.use('/regras', autenticar) // GET /regras e GET /regras/:id: qualquer perfil
-app.post('/regras', exigirRole('MEDICO'))
-app.patch('/regras/:id', exigirRole('MEDICO'))
-app.use('/regras', regrasRouter)
+// Só leitura (GET /regras e GET /regras/:id), qualquer perfil: a regra é fixa no firmware
+app.use('/regras', autenticar, regrasRouter)
 
 app.use('/laudos', autenticar) // GESTOR não acessa /laudos (só dados agregados por setor)
 app.get('/laudos', exigirRole('MEDICO', 'TRABALHADOR'))

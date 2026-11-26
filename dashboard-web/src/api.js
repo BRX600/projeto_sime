@@ -1,5 +1,6 @@
-// Vazio: em desenvolvimento o proxy do Vite repassa as rotas da API (vite.config.js)
-export const BASE_URL = ''
+// Em produção (Vercel): VITE_API_URL = URL da API no Render, ex.: https://sime-api.onrender.com
+// Vazio em desenvolvimento: o proxy do Vite repassa as rotas da API (vite.config.js)
+export const BASE_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
 
 const STORAGE_KEY = 'sime_user'
 

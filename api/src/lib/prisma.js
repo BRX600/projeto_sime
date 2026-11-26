@@ -1,12 +1,8 @@
 import { PrismaClient } from '../../generated/prisma/client.ts'
-import { PrismaMariaDb } from '@prisma/adapter-mariadb'
+import { PrismaPg } from '@prisma/adapter-pg'
 
-const adapter = new PrismaMariaDb({
-  host: 'localhost',
-  port: 3306,
-  user: 'root',
-  database: 'sime',
-})
+// DATABASE_URL: Postgres do Supabase (Session pooler), carregado pelo dotenv em server.js/seed.js.
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL })
 
 const prisma = new PrismaClient({ adapter })
 

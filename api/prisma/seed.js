@@ -1,14 +1,9 @@
 import 'dotenv/config'
 import { PrismaClient } from '../generated/prisma/client.ts'
-import { PrismaMariaDb } from '@prisma/adapter-mariadb'
+import { PrismaPg } from '@prisma/adapter-pg'
 import { gerarHash, validarSenha } from '../src/lib/senha.js'
 
-const adapter = new PrismaMariaDb({
-  host: 'localhost',
-  port: 3306,
-  user: 'root',
-  database: 'sime',
-})
+const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL })
 
 const prisma = new PrismaClient({ adapter })
 
@@ -90,6 +85,8 @@ async function seedUsuarios(setores, senhaSeed) {
 
 async function seedRegra(usuarios) {
   const carlos = usuarios['carlos@sime.dev']
+  // Igual ao firmware (firmware/sime_wearable/config.h: ANGULO_MINIMO, ANGULO_MAXIMO, TEMPO_FORA_MS).
+  // A regra é fixa: não há rota para alterá-la. Se mudar aqui, mude lá também, e vice-versa.
   const dados = { angulo_minimo: 0, angulo_maximo: 20, tempo_minimo_segundos: 30 }
 
   let regra = await prisma.regraParametrizacao.findFirst({

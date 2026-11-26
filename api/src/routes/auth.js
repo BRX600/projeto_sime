@@ -26,8 +26,11 @@ function respostaComToken(usuario) {
 }
 
 // Busca o usuário e confere a senha; null se e-mail ou senha não conferem.
+// E-mails são gravados em minúsculas (o Postgres compara texto com distinção de caixa).
 async function autenticarCredenciais(email, senha) {
-  const usuario = await prisma.usuario.findUnique({ where: { email } })
+  const usuario = await prisma.usuario.findUnique({
+    where: { email: String(email).trim().toLowerCase() },
+  })
   if (!usuario || !(await conferirSenha(senha, usuario.senha_hash))) {
     return null
   }

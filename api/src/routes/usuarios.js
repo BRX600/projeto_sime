@@ -60,7 +60,7 @@ router.post('/', async (req, res) => {
       }
     }
 
-    const existente = await prisma.usuario.findUnique({ where: { email: email.trim() } })
+    const existente = await prisma.usuario.findUnique({ where: { email: email.trim().toLowerCase() } })
     if (existente) {
       return res.status(409).json({ erros: ['E-mail já cadastrado.'] })
     }
@@ -68,7 +68,7 @@ router.post('/', async (req, res) => {
     const usuario = await prisma.usuario.create({
       data: {
         nome: nome.trim(),
-        email: email.trim(),
+        email: email.trim().toLowerCase(),
         role,
         setor_id: role === 'TRABALHADOR' ? setor_id : null,
         senha_hash: await gerarHash(senha_temporaria),

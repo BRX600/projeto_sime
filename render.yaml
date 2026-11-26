@@ -1,0 +1,21 @@
+# Blueprint do Render: Render > New > Blueprint > escolher este repositório.
+services:
+  - type: web
+    name: sime-api
+    runtime: node
+    plan: free
+    rootDir: api
+    buildCommand: npm ci && npx prisma generate && npx prisma migrate deploy
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DATABASE_URL # Supabase > Connect > Session pooler
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRY
+        value: 24h
+      - key: CORS_ORIGIN # URL do painel na Vercel, ex.: https://sime.vercel.app
+        sync: false
