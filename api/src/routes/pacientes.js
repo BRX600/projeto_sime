@@ -1,9 +1,14 @@
 import { Router } from 'express'
 import prisma from '../lib/prisma.js'
-import { DIAS_POR_PERIODO, calcularScore, inicioDaJanela } from '../lib/score.js'
+import {
+  DIAS_POR_PERIODO,
+  calcularScore,
+  contarLeiturasNaFaixa,
+  inicioDaJanela,
+} from '../lib/score.js'
 
 // Pacientes do MEDICO (controle de acesso no server.js): trabalhadores com vínculo
-// ativo com o médico do token, com o score de postura no período.
+// ativo com o médico do token, com o score de postura (% de leituras na faixa) no período.
 
 const router = Router()
 
@@ -34,6 +39,8 @@ router.get('/', async (req, res) => {
             setor: { select: { id: true, nome: true } },
             sessoes_monitoramento: {
               select: {
+                id: true,
+                versao_regra: { select: { angulo_minimo: true, angulo_maximo: true } },
                 _count: {
                   select: { leituras: contarLeituras, eventos_feedback: contarEventos },
                 },
@@ -44,11 +51,18 @@ router.get('/', async (req, res) => {
       },
     })
 
+    const naFaixa = await contarLeiturasNaFaixa(
+      vinculos.flatMap((v) => v.trabalhador.sessoes_monitoramento),
+      desde,
+    )
+
     const pacientes = vinculos.map(({ vinculado_em, trabalhador }) => {
       let leituras = 0
+      let leiturasNaFaixa = 0
       let eventos = 0
       for (const sessao of trabalhador.sessoes_monitoramento) {
         leituras += sessao._count.leituras
+        leiturasNaFaixa += naFaixa.get(sessao.id) ?? 0
         eventos += sessao._count.eventos_feedback
       }
 
@@ -57,7 +71,8 @@ router.get('/', async (req, res) => {
         nome: trabalhador.nome,
         setor: trabalhador.setor,
         vinculado_em,
-        score: calcularScore(leituras, eventos),
+        score: calcularScore(leituras, leiturasNaFaixa),
+        total_alertas: eventos,
       }
     })
 

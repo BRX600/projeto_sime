@@ -122,6 +122,39 @@ router.get('/', async (req, res) => {
   }
 })
 
+// PATCH /sessoes/:id/encerrar — grava o fim da sessão (só o trabalhador dono).
+// Idempotente: se já estiver encerrada, devolve a data já gravada.
+router.patch('/:id/encerrar', async (req, res) => {
+  const sessaoId = Number(req.params.id)
+
+  if (!Number.isInteger(sessaoId) || sessaoId <= 0) {
+    return res.status(400).json({ erros: ['id de sessão deve ser um inteiro positivo.'] })
+  }
+
+  try {
+    const sessao = await prisma.sessaoMonitoramento.findUnique({ where: { id: sessaoId } })
+
+    if (!sessao) {
+      return res.status(404).json({ erros: ['Sessão não encontrada.'] })
+    }
+    if (sessao.trabalhador_id !== req.usuario.id) {
+      return res.status(403).json({ erros: ['Esta sessão não pertence ao usuário.'] })
+    }
+
+    if (sessao.finalizada_em) {
+      return res.json({ id: sessao.id, data_fim: sessao.finalizada_em, ja_encerrada: true })
+    }
+
+    const encerrada = await prisma.sessaoMonitoramento.update({
+      where: { id: sessaoId },
+      data: { finalizada_em: new Date() },
+    })
+    return res.json({ id: encerrada.id, data_fim: encerrada.finalizada_em, ja_encerrada: false })
+  } catch (err) {
+    return res.status(500).json({ erros: ['Erro ao encerrar sessão.', err.message] })
+  }
+})
+
 // POST /sessoes/:id/lotes — recebe um lote de dados do mobile
 router.post('/:id/lotes', async (req, res) => {
   const sessaoId = Number(req.params.id)

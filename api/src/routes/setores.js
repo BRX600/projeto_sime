@@ -1,6 +1,11 @@
 import { Router } from 'express'
 import prisma from '../lib/prisma.js'
-import { DIAS_POR_PERIODO, calcularScore, inicioDaJanela } from '../lib/score.js'
+import {
+  DIAS_POR_PERIODO,
+  calcularScore,
+  contarLeiturasNaFaixa,
+  inicioDaJanela,
+} from '../lib/score.js'
 
 const router = Router()
 
@@ -27,6 +32,8 @@ router.get('/resumo', async (req, res) => {
             id: true,
             sessoes_monitoramento: {
               select: {
+                id: true,
+                versao_regra: { select: { angulo_minimo: true, angulo_maximo: true } },
                 _count: {
                   select: {
                     leituras: { where: { timestamp: { gte: desde } } },
@@ -40,6 +47,11 @@ router.get('/resumo', async (req, res) => {
       },
     })
 
+    const naFaixa = await contarLeiturasNaFaixa(
+      setores.flatMap((s) => s.usuarios.flatMap((u) => u.sessoes_monitoramento)),
+      desde,
+    )
+
     const resumo = setores.map((setor) => {
       let participantesAtivos = 0
       let totalAlertas = 0
@@ -47,9 +59,11 @@ router.get('/resumo', async (req, res) => {
 
       for (const trabalhador of setor.usuarios) {
         let leituras = 0
+        let leiturasNaFaixa = 0
         let eventos = 0
         for (const sessao of trabalhador.sessoes_monitoramento) {
           leituras += sessao._count.leituras
+          leiturasNaFaixa += naFaixa.get(sessao.id) ?? 0
           eventos += sessao._count.eventos_feedback
         }
 
@@ -57,7 +71,7 @@ router.get('/resumo', async (req, res) => {
 
         if (leituras > 0) {
           participantesAtivos++
-          scores.push(calcularScore(leituras, eventos))
+          scores.push(calcularScore(leituras, leiturasNaFaixa))
         }
       }
 

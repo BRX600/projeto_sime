@@ -5,8 +5,13 @@ import { useAuthStore } from '../store/authStore.js'
 import { useSessionStore } from '../store/sessionStore.js'
 import bleService from '../services/bleService.js'
 import { apiFetch } from '../services/api.js'
-import { criarSessao, enviarLote, buscarRegrasAtivas } from '../services/sessionService.js'
-import { classificarPostura, deveVibrar, criarEvento } from '../services/postureService.js'
+import {
+  criarSessao,
+  enviarLote,
+  encerrarSessaoNaApi,
+  buscarRegrasAtivas,
+} from '../services/sessionService.js'
+import { classificarPostura, criarDetectorAlerta } from '../services/postureService.js'
 
 const LOTE_INTERVAL_MS = 30_000
 
@@ -30,6 +35,7 @@ export default function MainScreen() {
   const [statusPostura, setStatusPostura] = useState(null)
   const [loading, setLoading] = useState(false)
   const [scanning, setScanning] = useState(false)
+  const [encerrando, setEncerrando] = useState(false)
 
   // Regra ativa exibida antes da sessão: undefined = carregando; null = nenhuma regra ativa
   const [regraAtiva, setRegraAtiva] = useState(undefined)
@@ -39,21 +45,20 @@ export default function MainScreen() {
   const regraRef = useRef(null)
   const loteTimerRef = useRef(null)
 
+  // true = nada pendente ou lote enviado; false = falhou (o lote fica para a próxima tentativa)
   const enviarLoteAtual = useCallback(async () => {
     const state = useSessionStore.getState()
-    if (!state.sessaoAtiva || state.leituras.length === 0) return
+    if (!state.sessaoAtiva || state.leituras.length === 0) return true
 
+    const { leituras, eventos } = state
     try {
-      await enviarLote(
-        state.sessaoAtiva.id,
-        state.sequencia,
-        state.leituras,
-        state.eventos,
-      )
-      limparLote()
+      await enviarLote(state.sessaoAtiva.id, state.sequencia, leituras, eventos)
+      limparLote(leituras.length, eventos.length)
       incrementarSequencia()
+      return true
     } catch (err) {
       console.log('[MainScreen] Erro ao enviar lote:', err.message)
+      return false
     }
   }, [limparLote, incrementarSequencia])
 
@@ -142,15 +147,18 @@ export default function MainScreen() {
       setBleConectado(true)
       iniciarTimerLote()
 
+      const regra = regraRef.current
+      // Novo a cada conexão: o t_ms do firmware recomeça em cada conexão BLE
+      const registrarLeitura = criarDetectorAlerta(regra)
+
       bleService.startReading(device, (reading) => {
         setAnguloAtual(reading.angulo)
-        const regra = regraRef.current
-        const status = classificarPostura(reading.angulo, regra)
-        setStatusPostura(status)
+        setStatusPostura(classificarPostura(reading.angulo, regra))
         adicionarLeitura(reading)
 
-        if (deveVibrar(reading.angulo, regra)) {
-          const evento = criarEvento(reading.t_ms, regra.id, true)
+        // Alerta só quando o firmware vibraria (fora da faixa por 30 s seguidos)
+        const evento = registrarLeitura(reading.t_ms, reading.angulo)
+        if (evento) {
           adicionarEvento(evento)
         }
       })
@@ -160,11 +168,45 @@ export default function MainScreen() {
     }
   }
 
+  // Envia o último lote e grava o fim da sessão na API; false se algum dos dois falhar
+  async function finalizarNoServidor() {
+    if (!(await enviarLoteAtual())) return false
+    try {
+      await encerrarSessaoNaApi(useSessionStore.getState().sessaoAtiva.id)
+      return true
+    } catch (err) {
+      console.log('[MainScreen] Erro ao encerrar sessão na API:', err.message)
+      return false
+    }
+  }
+
   async function handleEncerrarSessao() {
     pararTimerLote()
+    bleService.stopScan()
+    bleService.stopReading() // para de juntar leituras: o último lote fica fechado
 
+    setEncerrando(true)
+    const ok = await finalizarNoServidor()
+    setEncerrando(false)
+
+    if (!ok) {
+      // A sessão e o lote pendente continuam no aparelho até o trabalhador decidir
+      Alert.alert(
+        'Não foi possível encerrar',
+        'As últimas leituras ou o encerramento não chegaram ao servidor. Verifique a internet e tente de novo.',
+        [
+          { text: 'Tentar de novo', onPress: handleEncerrarSessao },
+          { text: 'Encerrar sem enviar', style: 'destructive', onPress: limparSessaoLocal },
+        ],
+      )
+      return
+    }
+
+    await limparSessaoLocal()
+  }
+
+  async function limparSessaoLocal() {
     if (deviceRef.current) {
-      bleService.stopReading()
       try {
         await bleService.disconnect(deviceRef.current.id)
       } catch (err) {
@@ -172,8 +214,6 @@ export default function MainScreen() {
       }
       deviceRef.current = null
     }
-
-    await enviarLoteAtual()
 
     setBleConectado(false)
     setAnguloAtual(null)
@@ -241,8 +281,9 @@ export default function MainScreen() {
         <Pressable
           style={[styles.botao, styles.botaoEncerrar]}
           onPress={handleEncerrarSessao}
+          disabled={encerrando}
         >
-          <Text style={styles.botaoTexto}>Encerrar Sessão</Text>
+          <Text style={styles.botaoTexto}>{encerrando ? 'Encerrando...' : 'Encerrar Sessão'}</Text>
         </Pressable>
       </View>
     )
@@ -264,8 +305,9 @@ export default function MainScreen() {
       <Pressable
         style={[styles.botao, styles.botaoEncerrar]}
         onPress={handleEncerrarSessao}
+        disabled={encerrando}
       >
-        <Text style={styles.botaoTexto}>Encerrar Sessão</Text>
+        <Text style={styles.botaoTexto}>{encerrando ? 'Encerrando...' : 'Encerrar Sessão'}</Text>
       </Pressable>
     </View>
   )

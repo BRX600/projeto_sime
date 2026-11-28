@@ -63,6 +63,7 @@ app.use('/sessoes', autenticar)
 app.get('/sessoes', exigirRole('TRABALHADOR', 'MEDICO'))
 app.post('/sessoes', exigirRole('TRABALHADOR'))
 app.post('/sessoes/:id/lotes', exigirRole('TRABALHADOR'))
+app.patch('/sessoes/:id/encerrar', exigirRole('TRABALHADOR'))
 app.use('/sessoes', sessoesRouter)
 
 app.use('/setores', autenticar, exigirRole('GESTOR'), setoresRouter)

@@ -23,6 +23,10 @@ export async function enviarLote(sessaoId, sequencia, leituras, eventos) {
   })
 }
 
+export async function encerrarSessaoNaApi(sessaoId) {
+  return apiFetch(`/sessoes/${sessaoId}/encerrar`, { method: 'PATCH' })
+}
+
 export async function buscarRegrasAtivas() {
   return apiFetch('/regras?ativo=true')
 }
